@@ -343,8 +343,9 @@ namespace AppCamera
 
             int tailleDet = 0;
             double cxDet = cxCarre, cyDet = cyCarre;
+            double cxHole = cxCarre, cyHole = cyCarre;
             bool detOk = detrompeurImg != null &&
-                         Centroid(detrompeurImg, w, h, out double cxHole, out double cyHole);
+                         Centroid(detrompeurImg, w, h, out cxHole, out cyHole);
             if (detOk)
             {
                 tailleDet = CompterPixels(detrompeurImg);
