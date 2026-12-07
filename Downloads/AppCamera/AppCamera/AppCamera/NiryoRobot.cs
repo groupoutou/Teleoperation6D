@@ -1,19 +1,9 @@
 ﻿// =============================================================================
-// NiryoRobot.cs
-// Classe de commande du Niryo via Modbus TCP (EasyModbus), extraite de la
-// logique du projet Niryo_1 : mêmes registres.
-//
-//   Reg 74 (coil écrit en register) : mode de déplacement 0=joint / 1=XYZ / 2=linéaire
-//   Regs 62/64/66 (floats)          : X, Y, Z en mètres (le robot reçoit /1000)
-//   Regs 68/70/72 (floats)          : roll, pitch, yaw en radians
-//   Regs 50..60   (floats)          : joints J1..J6 en radians
-//   Coil 113                        : start mouvement
-//   Coil 117                        : collision détectée (reset)
-//   Coil 116                        : calibrage
-//   Coil 51                         : outil on/off
-//
-// Dépendance NuGet : EasyModbus (déjà référencée dans votre projet Niryo_1).
-// A ajouter au projet caméra (AppCamera) OU au projet Niryo_1 : namespace au choix.
+// NiryoRobot.cs — Commande du Niryo Ned 2 via Modbus TCP (EasyModbus).
+// Carte de registres identique au projet Niryo_1 :
+//   Reg 74 : mode 0=joint / 1=XYZ ; Regs 50-61 : J1..J6 (rad)
+//   Regs 62-67 : X/Y/Z (m) ; Regs 68-73 : roll/pitch/yaw (rad)
+//   Coil 113 : start ; Coil 117 : reset collision ; Coil 51 : outil
 // =============================================================================
 
 using System;
@@ -62,11 +52,10 @@ namespace AppCamera
         }
 
         // ---------------------------------------------------------------------
-        // Conversion float -> 2 registres Modbus (même convention que Niryo_1)
+        // Float -> 2 registres : ordre IDENTIQUE au projet Niryo_1 qui
+        // fonctionne ( toute inversion = floats illisibles = consignes
+        // rejetées en silence). NE PAS MODIFIER.
         // ---------------------------------------------------------------------
-        // ATTENTION : ordre des registres IDENTIQUE au projet Niryo_1 qui
-        // fonctionne (registers[0] = poids forts). Toute inversion donne des
-        // floats illisibles pour le robot, qui rejette la consigne en silence.
         private static int[] FloatVersRegistres(float value)
         {
             byte[] bytes = BitConverter.GetBytes(value);
@@ -93,7 +82,6 @@ namespace AppCamera
 
         // ---------------------------------------------------------------------
         // Déplacement XYZ + RPY. x,y,z en MÈTRES ; r,p,y en RADIANS.
-        // (Si vous avez des mm, utilisez la surcharge XyzRpMilim ci-dessous.)
         // ---------------------------------------------------------------------
         public void MoveXYZRPY(double x, double y, double z,
                                double roll, double pitch, double yaw)
@@ -117,35 +105,19 @@ namespace AppCamera
             DemarrerMouvement();
         }
 
-        // Surcharge pratique : x, y, z en millimètres.
-        public void MoveXYZRpMilim(double xMM, double yMM, double zMM,
-                                   double roll, double pitch, double yaw)
-        {
-            MoveXYZRPY(xMM, yMM, zMM, roll, pitch, yaw);
-        }
-
         private void DemarrerMouvement()
         {
             m_client.WriteSingleCoil(COIL_START, true);
         }
 
         // ---------------------------------------------------------------------
-        // ENVELOPPE DE TRAVAIL VALIDÉE À LA MAIN (mm, base robot)
-        //
-        // Beaucoup de poses 6D sont inatteignables pour le Ned 2, même dans
-        // Niryo Studio. On définit donc une PETITE boîte de travail centrée
-        // sur une pose de référence vérifiée : à l'intérieur, tout est
-        // atteignable. Procédure de calibration :
-        //   1. Dans Niryo Studio, trouvez une pose centrale confortable
-        //      (outil vers le bas) : notez x, y, z (en mm).
-        //   2. Autour de cette pose, explorez +/- 60-80 mm dans chaque direction
-        //      et notez où ça coince : ça donne les bornes ci-dessous.
-        //   3. Vérifiez avec TesterEnveloppe() (voir plus bas) : le robot doit
-        //      visiter les 8 coins sans jamais être rejeté.
+        // ENVELOPPE DE TRAVAIL VALIDÉE À LA MAIN (mm, base robot). Ajustable
+        // depuis le formulaire ; à vérifier avec TesterEnveloppe() : les 8
+        // coins doivent être atteints sans rejet.
         // ---------------------------------------------------------------------
         public double EnvXMin = 100, EnvXMax = 300;    // mm
-        public double EnvYMin = 0, EnvYMax = 300;   // mm
-        public double EnvZMin = 100, EnvZMax = 300;     // mm
+        public double EnvYMin = 0, EnvYMax = 300;      // mm
+        public double EnvZMin = 100, EnvZMax = 300;    // mm
 
         public bool DansEnveloppe(double xMM, double yMM, double zMM)
         {
@@ -165,12 +137,10 @@ namespace AppCamera
         }
 
         // ---------------------------------------------------------------------
-        // POSE D'APPROCHE : le point de départ du pilotage incrémental doit
-        // déjà être proche de la zone de travail (outil vers le bas, au-dessus
-        // de l'enveloppe). Une pose joints quelconque (bras vertical) rend les
-        // translations en ligne droite irréalisables -> consignes refusées.
-        // CapturerApproche() mémorise la pose JOINTS actuelle du robot : placez
-        // d'abord le bras à la bonne hauteur via Niryo Studio, puis capturez.
+        // POSE D'APPROCHE : le départ du pilotage incrémental doit déjà être
+        // proche de la zone de travail (outil vers le bas), sinon les
+        // translations en ligne droite sont refusées. CapturerApproche()
+        // mémorise la pose JOINTS actuelle.
         // ---------------------------------------------------------------------
         public float[] JointsApproche = null;   // J1..J6 (rad), null = non capturée
 
@@ -209,12 +179,9 @@ namespace AppCamera
         }
 
         // ---------------------------------------------------------------------
-        // PILOTAGE INCRÉMENTAL
-        //
-        // On lit la pose ACTUELLE du robot, on calcule le delta vers la cible,
-        // et on avance par petits pas BORNÉS, chaque pas restant DANS LA BOÎTE.
-        // Le robot ne reçoit jamais de pose absolue éloignée : chaque consigne
-        // est un petit déplacement relatif depuis la pose courante.
+        // PILOTAGE INCRÉMENTAL : on lit la pose actuelle, on avance par petits
+        // pas BORNÉS, chaque pas (et la cible) restant DANS LA BOÎTE. Le robot
+        // ne reçoit jamais de pose absolue éloignée.
         // ---------------------------------------------------------------------
         public const double PAS_MAX_MM = 25.0;     // incrément max par pas (translation)
         public const double PAS_MAX_RAD = 0.10;    // incrément max par pas (rotation)
@@ -332,10 +299,9 @@ namespace AppCamera
         }
 
         // ---------------------------------------------------------------------
-        // VALIDATION DE L'ENVELOPPE : à lancer une fois, robot placé au CENTRE
-        // de la boîte (via Niryo Studio ou une pose joints). Le robot visite
-        // les 8 coins par petits incréments ; si un coin est rejeté, réduisez
-        // la boîte jusqu'à ce que tout passe.
+        // VALIDATION DE L'ENVELOPPE : robot placé au CENTRE de la boîte, le
+        // robot visite les 8 coins par petits incréments ; si un coin est
+        // rejeté, réduisez la boîte.
         // ---------------------------------------------------------------------
         public List<string> TesterEnveloppe(int demiPasMm = 20)
         {
