@@ -52,9 +52,29 @@
             this.chkAuto = new System.Windows.Forms.CheckBox();
             this.timAuto = new System.Windows.Forms.Timer(this.components);
             this.pbResultat = new System.Windows.Forms.PictureBox();
+            this.boutCapturerApproche = new System.Windows.Forms.Button();
+            this.boutTestEnveloppe = new System.Windows.Forms.Button();
+            this.chkOrientCam = new System.Windows.Forms.CheckBox();
+            this.gbEnveloppe = new System.Windows.Forms.GroupBox();
+            this.lblEnvXMin = new System.Windows.Forms.Label();
+            this.lblEnvXMax = new System.Windows.Forms.Label();
+            this.lblEnvYMin = new System.Windows.Forms.Label();
+            this.lblEnvYMax = new System.Windows.Forms.Label();
+            this.lblEnvZMin = new System.Windows.Forms.Label();
+            this.lblEnvZMax = new System.Windows.Forms.Label();
+            this.lblZTravail = new System.Windows.Forms.Label();
+            this.tbEnvXMin = new System.Windows.Forms.TextBox();
+            this.tbEnvXMax = new System.Windows.Forms.TextBox();
+            this.tbEnvYMin = new System.Windows.Forms.TextBox();
+            this.tbEnvYMax = new System.Windows.Forms.TextBox();
+            this.tbEnvZMin = new System.Windows.Forms.TextBox();
+            this.tbEnvZMax = new System.Windows.Forms.TextBox();
+            this.tbZTravail = new System.Windows.Forms.TextBox();
+            this.boutAppliquerEnv = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.pbImgAcq)).BeginInit();
             this.gbParametre.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pbResultat)).BeginInit();
+            this.gbEnveloppe.SuspendLayout();
             this.SuspendLayout();
             // 
             // pbImgAcq
@@ -241,9 +261,36 @@
             // tbResultat
             // 
             this.tbResultat.Location = new System.Drawing.Point(1197, 550);
+            this.tbResultat.Multiline = true;
             this.tbResultat.Name = "tbResultat";
-            this.tbResultat.Size = new System.Drawing.Size(395, 26);
+            this.tbResultat.ReadOnly = true;
+            this.tbResultat.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            this.tbResultat.Size = new System.Drawing.Size(395, 180);
             this.tbResultat.TabIndex = 7;
+            // 
+            // gbEnveloppe
+            // 
+            this.gbEnveloppe.Controls.Add(this.lblEnvXMin);
+            this.gbEnveloppe.Controls.Add(this.lblEnvXMax);
+            this.gbEnveloppe.Controls.Add(this.lblEnvYMin);
+            this.gbEnveloppe.Controls.Add(this.lblEnvYMax);
+            this.gbEnveloppe.Controls.Add(this.lblEnvZMin);
+            this.gbEnveloppe.Controls.Add(this.lblEnvZMax);
+            this.gbEnveloppe.Controls.Add(this.lblZTravail);
+            this.gbEnveloppe.Controls.Add(this.tbEnvXMin);
+            this.gbEnveloppe.Controls.Add(this.tbEnvXMax);
+            this.gbEnveloppe.Controls.Add(this.tbEnvYMin);
+            this.gbEnveloppe.Controls.Add(this.tbEnvYMax);
+            this.gbEnveloppe.Controls.Add(this.tbEnvZMin);
+            this.gbEnveloppe.Controls.Add(this.tbEnvZMax);
+            this.gbEnveloppe.Controls.Add(this.tbZTravail);
+            this.gbEnveloppe.Controls.Add(this.boutAppliquerEnv);
+            this.gbEnveloppe.Location = new System.Drawing.Point(687, 700);
+            this.gbEnveloppe.Name = "gbEnveloppe";
+            this.gbEnveloppe.Size = new System.Drawing.Size(432, 240);
+            this.gbEnveloppe.TabIndex = 15;
+            this.gbEnveloppe.TabStop = false;
+            this.gbEnveloppe.Text = "Enveloppe robot (mm)";
             // 
             // boutConnectRobot
             // 
@@ -251,17 +298,40 @@
             this.boutConnectRobot.Name = "boutConnectRobot";
             this.boutConnectRobot.Size = new System.Drawing.Size(195, 61);
             this.boutConnectRobot.TabIndex = 8;
-            this.boutConnectRobot.Text = "Connect Robot";
+            this.boutConnectRobot.Text = "Connecter robot";
             this.boutConnectRobot.UseVisualStyleBackColor = true;
+            this.boutConnectRobot.Click += new System.EventHandler(this.boutConnectRobot_Click);
             // 
             // boutVersRobot
             // 
+            this.boutVersRobot.Enabled = false;
             this.boutVersRobot.Location = new System.Drawing.Point(1420, 53);
             this.boutVersRobot.Name = "boutVersRobot";
             this.boutVersRobot.Size = new System.Drawing.Size(192, 78);
             this.boutVersRobot.TabIndex = 9;
-            this.boutVersRobot.Text = "aller au carrer";
+            this.boutVersRobot.Text = "Aller au carré";
             this.boutVersRobot.UseVisualStyleBackColor = true;
+            this.boutVersRobot.Click += new System.EventHandler(this.boutVersRobot_Click);
+            // 
+            // boutCapturerApproche
+            // 
+            this.boutCapturerApproche.Location = new System.Drawing.Point(687, 470);
+            this.boutCapturerApproche.Name = "boutCapturerApproche";
+            this.boutCapturerApproche.Size = new System.Drawing.Size(200, 45);
+            this.boutCapturerApproche.TabIndex = 12;
+            this.boutCapturerApproche.Text = "Capturer approche";
+            this.boutCapturerApproche.UseVisualStyleBackColor = true;
+            this.boutCapturerApproche.Click += new System.EventHandler(this.boutCapturerApproche_Click);
+            // 
+            // boutTestEnveloppe
+            // 
+            this.boutTestEnveloppe.Location = new System.Drawing.Point(900, 470);
+            this.boutTestEnveloppe.Name = "boutTestEnveloppe";
+            this.boutTestEnveloppe.Size = new System.Drawing.Size(219, 45);
+            this.boutTestEnveloppe.TabIndex = 13;
+            this.boutTestEnveloppe.Text = "Tester enveloppe";
+            this.boutTestEnveloppe.UseVisualStyleBackColor = true;
+            this.boutTestEnveloppe.Click += new System.EventHandler(this.boutTestEnveloppe_Click);
             // 
             // chkAuto
             // 
@@ -270,12 +340,24 @@
             this.chkAuto.Name = "chkAuto";
             this.chkAuto.Size = new System.Drawing.Size(69, 24);
             this.chkAuto.TabIndex = 10;
-            this.chkAuto.Text = "Auto";
+            this.chkAuto.Text = "Auto (jog)";
             this.chkAuto.UseVisualStyleBackColor = true;
+            // 
+            // chkOrientCam
+            // 
+            this.chkOrientCam.AutoSize = true;
+            this.chkOrientCam.Enabled = false;
+            this.chkOrientCam.Location = new System.Drawing.Point(1448, 190);
+            this.chkOrientCam.Name = "chkOrientCam";
+            this.chkOrientCam.Size = new System.Drawing.Size(148, 24);
+            this.chkOrientCam.TabIndex = 14;
+            this.chkOrientCam.Text = "Orient. caméra";
+            this.chkOrientCam.UseVisualStyleBackColor = true;
             // 
             // timAuto
             // 
-            this.timAuto.Interval = 500;
+            this.timAuto.Interval = 1500;
+            this.timAuto.Tick += new System.EventHandler(this.timAuto_Tick);
             // 
             // pbResultat
             // 
@@ -284,6 +366,128 @@
             this.pbResultat.Size = new System.Drawing.Size(399, 304);
             this.pbResultat.TabIndex = 11;
             this.pbResultat.TabStop = false;
+            // 
+            // lblEnvXMin
+            // 
+            this.lblEnvXMin.AutoSize = true;
+            this.lblEnvXMin.Location = new System.Drawing.Point(15, 36);
+            this.lblEnvXMin.Name = "lblEnvXMin";
+            this.lblEnvXMin.Size = new System.Drawing.Size(60, 20);
+            this.lblEnvXMin.TabIndex = 0;
+            this.lblEnvXMin.Text = "X min :";
+            // 
+            // lblEnvXMax
+            // 
+            this.lblEnvXMax.AutoSize = true;
+            this.lblEnvXMax.Location = new System.Drawing.Point(235, 36);
+            this.lblEnvXMax.Name = "lblEnvXMax";
+            this.lblEnvXMax.Size = new System.Drawing.Size(60, 20);
+            this.lblEnvXMax.TabIndex = 1;
+            this.lblEnvXMax.Text = "X max :";
+            // 
+            // lblEnvYMin
+            // 
+            this.lblEnvYMin.AutoSize = true;
+            this.lblEnvYMin.Location = new System.Drawing.Point(15, 81);
+            this.lblEnvYMin.Name = "lblEnvYMin";
+            this.lblEnvYMin.Size = new System.Drawing.Size(60, 20);
+            this.lblEnvYMin.TabIndex = 2;
+            this.lblEnvYMin.Text = "Y min :";
+            // 
+            // lblEnvYMax
+            // 
+            this.lblEnvYMax.AutoSize = true;
+            this.lblEnvYMax.Location = new System.Drawing.Point(235, 81);
+            this.lblEnvYMax.Name = "lblEnvYMax";
+            this.lblEnvYMax.Size = new System.Drawing.Size(60, 20);
+            this.lblEnvYMax.TabIndex = 3;
+            this.lblEnvYMax.Text = "Y max :";
+            // 
+            // lblEnvZMin
+            // 
+            this.lblEnvZMin.AutoSize = true;
+            this.lblEnvZMin.Location = new System.Drawing.Point(15, 126);
+            this.lblEnvZMin.Name = "lblEnvZMin";
+            this.lblEnvZMin.Size = new System.Drawing.Size(60, 20);
+            this.lblEnvZMin.TabIndex = 4;
+            this.lblEnvZMin.Text = "Z min :";
+            // 
+            // lblEnvZMax
+            // 
+            this.lblEnvZMax.AutoSize = true;
+            this.lblEnvZMax.Location = new System.Drawing.Point(235, 126);
+            this.lblEnvZMax.Name = "lblEnvZMax";
+            this.lblEnvZMax.Size = new System.Drawing.Size(60, 20);
+            this.lblEnvZMax.TabIndex = 5;
+            this.lblEnvZMax.Text = "Z max :";
+            // 
+            // lblZTravail
+            // 
+            this.lblZTravail.AutoSize = true;
+            this.lblZTravail.Location = new System.Drawing.Point(15, 171);
+            this.lblZTravail.Name = "lblZTravail";
+            this.lblZTravail.Size = new System.Drawing.Size(110, 20);
+            this.lblZTravail.TabIndex = 6;
+            this.lblZTravail.Text = "Z travail (mm) :";
+            // 
+            // tbEnvXMin
+            // 
+            this.tbEnvXMin.Location = new System.Drawing.Point(90, 32);
+            this.tbEnvXMin.Name = "tbEnvXMin";
+            this.tbEnvXMin.Size = new System.Drawing.Size(80, 26);
+            this.tbEnvXMin.TabIndex = 7;
+            // 
+            // tbEnvXMax
+            // 
+            this.tbEnvXMax.Location = new System.Drawing.Point(310, 32);
+            this.tbEnvXMax.Name = "tbEnvXMax";
+            this.tbEnvXMax.Size = new System.Drawing.Size(80, 26);
+            this.tbEnvXMax.TabIndex = 8;
+            // 
+            // tbEnvYMin
+            // 
+            this.tbEnvYMin.Location = new System.Drawing.Point(90, 77);
+            this.tbEnvYMin.Name = "tbEnvYMin";
+            this.tbEnvYMin.Size = new System.Drawing.Size(80, 26);
+            this.tbEnvYMin.TabIndex = 9;
+            // 
+            // tbEnvYMax
+            // 
+            this.tbEnvYMax.Location = new System.Drawing.Point(310, 77);
+            this.tbEnvYMax.Name = "tbEnvYMax";
+            this.tbEnvYMax.Size = new System.Drawing.Size(80, 26);
+            this.tbEnvYMax.TabIndex = 10;
+            // 
+            // tbEnvZMin
+            // 
+            this.tbEnvZMin.Location = new System.Drawing.Point(90, 122);
+            this.tbEnvZMin.Name = "tbEnvZMin";
+            this.tbEnvZMin.Size = new System.Drawing.Size(80, 26);
+            this.tbEnvZMin.TabIndex = 11;
+            // 
+            // tbEnvZMax
+            // 
+            this.tbEnvZMax.Location = new System.Drawing.Point(310, 122);
+            this.tbEnvZMax.Name = "tbEnvZMax";
+            this.tbEnvZMax.Size = new System.Drawing.Size(80, 26);
+            this.tbEnvZMax.TabIndex = 12;
+            // 
+            // tbZTravail
+            // 
+            this.tbZTravail.Location = new System.Drawing.Point(135, 167);
+            this.tbZTravail.Name = "tbZTravail";
+            this.tbZTravail.Size = new System.Drawing.Size(80, 26);
+            this.tbZTravail.TabIndex = 13;
+            // 
+            // boutAppliquerEnv
+            // 
+            this.boutAppliquerEnv.Location = new System.Drawing.Point(240, 162);
+            this.boutAppliquerEnv.Name = "boutAppliquerEnv";
+            this.boutAppliquerEnv.Size = new System.Drawing.Size(150, 35);
+            this.boutAppliquerEnv.TabIndex = 14;
+            this.boutAppliquerEnv.Text = "Appliquer";
+            this.boutAppliquerEnv.UseVisualStyleBackColor = true;
+            this.boutAppliquerEnv.Click += new System.EventHandler(this.boutAppliquerEnv_Click);
             // 
             // Form1
             // 
@@ -303,6 +507,10 @@
             this.Controls.Add(this.boutAcq);
             this.Controls.Add(this.boutInit);
             this.Controls.Add(this.pbImgAcq);
+            this.Controls.Add(this.boutCapturerApproche);
+            this.Controls.Add(this.boutTestEnveloppe);
+            this.Controls.Add(this.chkOrientCam);
+            this.Controls.Add(this.gbEnveloppe);
             this.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
             this.Name = "Form1";
             this.Text = "Acquisition Image";
@@ -310,6 +518,8 @@
             this.gbParametre.ResumeLayout(false);
             this.gbParametre.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pbResultat)).EndInit();
+            this.gbEnveloppe.ResumeLayout(false);
+            this.gbEnveloppe.PerformLayout();
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -341,6 +551,25 @@
         private System.Windows.Forms.CheckBox chkAuto;
         private System.Windows.Forms.Timer timAuto;
         private System.Windows.Forms.PictureBox pbResultat;
+        private System.Windows.Forms.Button boutCapturerApproche;
+        private System.Windows.Forms.Button boutTestEnveloppe;
+        private System.Windows.Forms.CheckBox chkOrientCam;
+        private System.Windows.Forms.GroupBox gbEnveloppe;
+        private System.Windows.Forms.Label lblEnvXMin;
+        private System.Windows.Forms.Label lblEnvXMax;
+        private System.Windows.Forms.Label lblEnvYMin;
+        private System.Windows.Forms.Label lblEnvYMax;
+        private System.Windows.Forms.Label lblEnvZMin;
+        private System.Windows.Forms.Label lblEnvZMax;
+        private System.Windows.Forms.Label lblZTravail;
+        private System.Windows.Forms.TextBox tbEnvXMin;
+        private System.Windows.Forms.TextBox tbEnvXMax;
+        private System.Windows.Forms.TextBox tbEnvYMin;
+        private System.Windows.Forms.TextBox tbEnvYMax;
+        private System.Windows.Forms.TextBox tbEnvZMin;
+        private System.Windows.Forms.TextBox tbEnvZMax;
+        private System.Windows.Forms.TextBox tbZTravail;
+        private System.Windows.Forms.Button boutAppliquerEnv;
     }
 }
 

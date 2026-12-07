@@ -7,9 +7,7 @@
 //          → focale (contrainte de Zhang + fminsearch) → pose (R, t, angles)
 //          → rectification de la vue binaire.
 // Aucune bibliothèque de vision : uniquement System.Drawing + maths maison.
-// Nécessite "unsafe" dans les options du projet (ou AllowUnsafeBlocks).
-//
-// Intégration dans Form1.cs : voir l'exemple en bas de fichier.
+// Nécessite AllowUnsafeBlocks dans les options du projet.
 // =============================================================================
 
 using System;
@@ -334,14 +332,19 @@ namespace AppCamera
             // puis on projette son centroid dans la vue rectifiée par T = inv(H)'.
             // (L'ancienne méthode "plus grand trou de img_rect" échouait quand le
             // détrompeur touche le bord du carré ou que ses pixels dépassent 250.)
-            bool[] detrompeurImg = new bool[w * h];
-            for (int i = 0; i < detrompeurImg.Length; i++)
-                detrompeurImg[i] = BW[i] && !BWhole[i];
-            detrompeurImg = PlusGrandeComposante(detrompeurImg, w, h);
+            // Si les pixels du trou passent le seuil (réflexion), le trou n'est
+            // plus fermé et imfill ne le remplit plus : DifferenceDetrompeur
+            // réessaie avec un seuil plus haut (252, 254) et une fermeture
+            // morphologique avant imfill. La chaîne principale (H, pose) reste
+            // calculée au seuil 250, fidèle au script MATLAB.
+            bool[] detrompeurImg = DifferenceDetrompeur(gray, w, h, BW, BWhole);
+            if (detrompeurImg != null)
+                detrompeurImg = PlusGrandeComposante(detrompeurImg, w, h);
 
             int tailleDet = 0;
             double cxDet = cxCarre, cyDet = cyCarre;
-            bool detOk = Centroid(detrompeurImg, w, h, out double cxHole, out double cyHole);
+            bool detOk = detrompeurImg != null &&
+                         Centroid(detrompeurImg, w, h, out double cxHole, out double cyHole);
             if (detOk)
             {
                 tailleDet = CompterPixels(detrompeurImg);
@@ -409,6 +412,103 @@ namespace AppCamera
             res.XpCarre = Xp; res.YpCarre = Yp;
             res.PositionCarre = PcamMM;
             return res;
+        }
+
+        //======================================================================
+        // Détrompeur : différence imfill (BW && !masque) dans l'image originale.
+        // Si les pixels du trou passent le seuil (réflexion), le trou rempli est
+        // réduit (croissant biaisé) voire vide : on essaie plusieurs candidats
+        // (seuil 250 fidèle MATLAB, puis 252 / 254 avec fermeture morphologique
+        // 3x3 avant imfill) et on garde le plus grand trou rempli : monter le
+        // seuil restitue les pixels du trou enlevés par la réflexion. Garde-fou :
+        // le détrompeur reste petit devant le carré (≤ 50 % de sa surface).
+        //======================================================================
+        private const int SEUIL_GRIS = 250;
+        private const int MIN_PIXELS_DETROMPEUR = 20;
+
+        private static bool[] DifferenceDetrompeur(double[] gray, int w, int h,
+                                                   bool[] BW, bool[] BWhole)
+        {
+            int aireMax = CompterPixels(BW) / 2;
+
+            bool[] meilleur = null;
+            int tailleMeilleure = 0;
+
+            var essais = new (int seuil, bool fermeture)[]
+            {
+                (SEUIL_GRIS, false),        // chaîne principale (fidèle MATLAB)
+                (SEUIL_GRIS, true),         // fermeture morphologique
+                (SEUIL_GRIS + 2, true),     // seuil 252 + fermeture
+                (SEUIL_GRIS + 4, true)      // seuil 254 + fermeture
+            };
+
+            foreach (var essai in essais)
+            {
+                bool chainePrincipale = essai.seuil == SEUIL_GRIS && !essai.fermeture;
+
+                bool[] masque, plein;
+                if (chainePrincipale)
+                {
+                    masque = BWhole;        // déjà calculé au seuil 250
+                    plein = BW;             // BW = imfill(BWhole), plus grande comp.
+                }
+                else
+                {
+                    masque = new bool[w * h];
+                    for (int i = 0; i < gray.Length; i++) masque[i] = gray[i] > essai.seuil;
+                    if (essai.fermeture) masque = FermetureMorpho(masque, w, h);
+                    plein = RemplirTrous(masque, w, h);
+                }
+
+                var diff = new bool[w * h];
+                for (int i = 0; i < diff.Length; i++) diff[i] = plein[i] && !masque[i];
+                diff = PlusGrandeComposante(diff, w, h);
+                int n = CompterPixels(diff);
+
+                if (n >= MIN_PIXELS_DETROMPEUR && n <= aireMax && n > tailleMeilleure)
+                {
+                    tailleMeilleure = n;
+                    meilleur = diff;
+                }
+            }
+            return meilleur;
+        }
+
+        //======================================================================
+        // Fermeture morphologique 3x3 (dilatation puis érosion, 8-connexe) :
+        // rebouche les petits manques dans le masque blanc pour que imfill
+        // referme le détrompeur même si quelques pixels dépassent le seuil.
+        //======================================================================
+        private static bool[] FermetureMorpho(bool[] bw, int w, int h)
+        {
+            var dil = new bool[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    bool v = false;
+                    for (int dy = -1; dy <= 1 && !v; dy++)
+                        for (int dx = -1; dx <= 1 && !v; dx++)
+                        {
+                            int xx = Clamp(x + dx, 0, w - 1), yy = Clamp(y + dy, 0, h - 1);
+                            if (bw[yy * w + xx]) v = true;
+                        }
+                    dil[y * w + x] = v;
+                }
+
+            var ero = new bool[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    bool v = true;
+                    for (int dy = -1; dy <= 1 && v; dy++)
+                        for (int dx = -1; dx <= 1 && v; dx++)
+                        {
+                            int xx = Clamp(x + dx, 0, w - 1), yy = Clamp(y + dy, 0, h - 1);
+                            if (!dil[yy * w + xx]) v = false;
+                        }
+                    ero[y * w + x] = v;
+                }
+            return ero;
         }
 
         //======================================================================
@@ -984,87 +1084,4 @@ namespace AppCamera
             };
         }
     }
-
-    //==========================================================================
-    // INTÉGRATION DANS Form1.cs
-    //
-    // 1) Dans thAcquisition, après DisplayOneFrame (par exemple 1 frame sur 10) :
-    //
-    //        frameForSave = frameOut;          // garder la frame pour le calcul
-    //        TraiterFrameAcquise(frameOut);
-    //        frameForSave = null;
-    //
-    // 2) Dans Form1, ajouter :
-    //
-    //   private void TraiterFrameAcquise(IFrameOut frame)
-    //   {
-    //       try
-    //       {
-    //           using (var bmp = FrameVersBitmap(frame.Image))
-    //           {
-    //               TraitementResult res = TraitementCarre.Traiter(bmp);
-    //               this.BeginInvoke(new Action(() =>
-    //               {
-    //                   tbResultat.Text =
-    //                       $"Coin HG : {res.CoinHG.X:F0}, {res.CoinHG.Y:F0}" + Environment.NewLine +
-    //                       $"Coin HD : {res.CoinHD.X:F0}, {res.CoinHD.Y:F0}" + Environment.NewLine +
-    //                       $"Coin BD : {res.CoinBD.X:F0}, {res.CoinBD.Y:F0}" + Environment.NewLine +
-    //                       $"Coin BG : {res.CoinBG.X:F0}, {res.CoinBG.Y:F0}" + Environment.NewLine +
-    //                       $"Homographie H(1,1) : {res.H[0,0]:F4}, focale : {res.Focale:F1} px" + Environment.NewLine +
-    //                       $"Yaw {res.Yaw*180/Math.PI:F1}°  Pitch {res.Pitch*180/Math.PI:F1}°  Roll {res.Roll*180/Math.PI:F1}°";
-    //                   pbResultat.Image = DessinerResultat(bmp, res);
-    //               }));
-    //           }
-    //       }
-    //       catch (TraitementCarre.Echec) { /* pas de carré visible sur cette frame */ }
-    //       catch (Exception ex) { Console.WriteLine(ex.Message); }
-    //   }
-    //
-    // 3) Conversion du frame SDK (IMvImage) -> Bitmap 24 bits :
-    //
-    //   private static Bitmap FrameVersBitmap(IMvImage img)
-    //   {
-    //       int w = (int)img.Width, h = (int)img.Height;
-    //       var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb);
-    //       var bmd = bmp.LockBits(new Rectangle(0,0,w,h), ImageLockMode.WriteOnly, bmp.PixelFormat);
-    //       unsafe
-    //       {
-    //           byte* src = (byte*)img.Data;          // buffer Mono8 du SDK
-    //           byte* dst = (byte*)bmd.Scan0;
-    //           for (int y = 0; y < h; y++)
-    //               for (int x = 0; x < w; x++)
-    //               {
-    //                   byte g = src[y * w + x];
-    //                   byte* d = dst + y * bmd.Stride + 3 * x;
-    //                   d[0] = d[1] = d[2] = g;
-    //               }
-    //       }
-    //       bmp.UnlockBits(bmd);
-    //       return bmp;
-    //   }
-    //
-    //   (Pour une frame RGB8, copier 3 octets par pixel au lieu de 1 ;
-    //    pour Mono8, l'abaque précédente donne directement les niveaux de gris.)
-    //
-    // 4) Annotation graphique (droites en vert + coins, comme les plot() MATLAB) :
-    //
-    //   private static Bitmap DessinerResultat(Bitmap src, TraitementResult res)
-    //   {
-    //       var bmp = new Bitmap(src);
-    //       using (Graphics g = Graphics.FromImage(bmp))
-    //       {
-    //           using (var pen = new Pen(Color.Green, 2))
-    //               foreach (var s in res.Longues4)
-    //                   g.DrawLine(pen, s.P1, s.P2);
-    //           Action<PointF, Color> marque = (p, coul) =>
-    //               g.DrawRectangle(new Pen(coul, 3), p.X - 6, p.Y - 6, 12, 12);
-    //           marque(res.CoinHG, Color.Red);    marque(res.CoinHD, Color.Green);
-    //           marque(res.CoinBD, Color.Blue);   marque(res.CoinBG, Color.Yellow);
-    //       }
-    //       return bmp;
-    //   }
-    //
-    //   Afficher aussi res.Rectifie (vue redressée) dans un PictureBox à part :
-    //       pbRectifie.Image = BinaireVersBitmap(res.Rectifie, res.W, res.Himg);
-    //--------------------------------------------------------------------------
 }
