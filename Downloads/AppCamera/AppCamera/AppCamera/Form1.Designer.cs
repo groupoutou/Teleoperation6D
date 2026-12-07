@@ -474,7 +474,7 @@
             // 
             // tbZTravail
             // 
-            this.tbZTravail.Location = new System.Drawing.Point(135, 167);
+            this.tbZTravail.Location = new System.Drawing.Point(150, 167);
             this.tbZTravail.Name = "tbZTravail";
             this.tbZTravail.Size = new System.Drawing.Size(80, 26);
             this.tbZTravail.TabIndex = 13;
