@@ -1,10 +1,13 @@
-// =============================================================================
-// Traitement.cs — traduction fidèle du script MATLAB proto.m en C# pur.
-// Gris → seuil 250 → imfill → bwareafilt(1) → Canny → Hough → intersections →
-// coins HG/HD/BD/BG → homographie (DLT) → focale (Zhang + fminsearch) → pose →
-// rectification. Aucune bibliothèque de vision : System.Drawing + maths maison.
-// Les boucles lourdes (gris, Canny, Hough, rectification) sont parallélisées ;
-// les écritures se font par lignes/colonnes disjointes, sans verrou.
+﻿// =============================================================================
+// TraitementCarre.cs
+// Traduction fidèle du script MATLAB proto.m en C# pur (System.Drawing seulement)
+// Chaîne : gris → seuil 250 → imfill → bwareafilt(1) → Canny → Hough →
+//          houghpeaks/houghlines (FillGap=30, MinLength=50) → 4 plus longues
+//          droites → intersections → coins HG/HD/BD/BG → homographie (DLT)
+//          → focale (contrainte de Zhang + fminsearch) → pose (R, t, angles)
+//          → rectification de la vue binaire.
+// Aucune bibliothèque de vision : uniquement System.Drawing + maths maison.
+// Nécessite AllowUnsafeBlocks dans les options du projet.
 // =============================================================================
 
 using System;
@@ -12,41 +15,49 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace AppCamera
 {
+    //--------------------------------------------------------------------------
     // Résultat complet du traitement (équivalent des sorties MATLAB)
+    //--------------------------------------------------------------------------
     public class TraitementResult
     {
         public bool Ok;
         public string Erreur;
 
-        public bool[] Binaire;             // BWhole (seuil > 250)
-        public bool[] Plein;               // BW (trous remplis, plus grande tache)
-        public bool[] Contours;            // E (Canny)
+        public bool[] Binaire;      // BWhole  (seuil > 250)
+        public bool[] Plein;        // BW      (trous remplis, plus grande tache)
+        public bool[] Contours;     // E       (Canny)
         public List<Segment> Droites;      // toutes les droites Hough
         public List<Segment> Longues4;     // 4 plus longues
         public List<PointF> Intersections; // intersections épurées
         public PointF CoinHG, CoinHD, CoinBD, CoinBG;
 
-        public double[,] H;                // homographie 3x3 normalisée (H33 = 1)
-        public double Focale;              // focale estimée (px)
-        public double[,] R;                // rotation 3x3 (après correction détrompeur)
-        public double[] t;                 // translation 3
-        public double Yaw, Pitch, Roll;    // radians
+        public double[,] H;         // homographie 3x3 normalisée (H33 = 1)
+        public double Focale;       // focale estimée (px)
+        public double[,] R;         // rotation 3x3
+        public double[] t;          // translation 3
+        public double Yaw, Pitch, Roll; // radians
 
-        public bool[] Rectifie;            // vue binaire rectifiée (avant imfill)
-        public bool[] RectifiePlein;       // vue rectifiée après imfill
-        public double AngleDetrompeur;     // atan2(dx, dy) (rad, NaN si non détecté)
-        public bool DetrompeurTrouve;
-        public int TailleDetrompeur;       // surface du détrompeur (px, diagnostic)
-        public double CorrectionAppliquee; // rotation ajoutée à R autour de r3 (rad)
+        public bool[] Rectifie;     // image binaire BWhole rectifiée (avant imfill)
+        public bool[] RectifiePlein;// image BW rectifiée (après imfill), au cas où
+        public double AngleDetrompeur;  // radians, atan2(dx, dy), dx/dy = centroid du
+                                        // carré - centroid du détrompeur
+        public bool DetrompeurTrouve;   // false = trou non détecté (angle = NaN)
+        public int TailleDetrompeur;    // surface du détrompeur en pixels (diagnostic)
+        public double CorrectionAppliquee;  // rotation ajoutée à R autour de r3 (rad)
 
-        public double XpCarre, YpCarre;    // COG du carré sur son plan (0..270)
-        public double[] PositionCarre;     // X, Y, Z en mm, repère caméra
-        public PointF CentreCarre;         // centroid du carré rectifié
-        public PointF CentreDetrompeur;    // centroid du détrompeur rectifié
+        // --- Position 3D du carré (frame caméra), déduite du COG ---------------
+        // XpCarre/YpCarre : coordonnées du COG dans le plan du carré (0..270)
+        // PositionCarre : (X, Y, Z) en mm dans le repère caméra.
+        // X, Y viennent du COG repassé par inv(H) dans le plan du carré ;
+        // Z vient de la "taille" : la pose (homographie) donne la profondeur
+        // du plan du carré, cohérente avec la taille apparente.
+        public double XpCarre, YpCarre;     // position du COG sur le carré (unités carré)
+        public double[] PositionCarre;      // X, Y, Z en mm, repère caméra
+        public PointF CentreCarre;      // centroid du carré rectifié
+        public PointF CentreDetrompeur; // centroid du détrompeur rectifié
 
         public int W, Himg;
     }
@@ -64,162 +75,80 @@ namespace AppCamera
             public Echec(string m) : base(m) { }
         }
 
-        private const double COTE_CARRE_MM = 270.0;
-        private const int SEUIL_GRIS = 250;
-        private const int MIN_PIXELS_DETROMPEUR = 20;
-        private const double ANGLE_REFERENCE_DETROMPEUR = -Math.PI / 2.0;
-
-        // Pose : rotation SO(3), translation, base du plan du carré (r1, r2, r3)
-        private sealed class Pose
-        {
-            public double[,] R;
-            public double[] t;
-            public double[] r1, r2, r3;
-        }
-
-        // Analyse du détrompeur, projetée en vue rectifiée
-        private sealed class AnalyseDetrompeur
-        {
-            public bool Trouve;
-            public double Angle;       // atan2(dx, dy), rad
-            public double Correction;  // angle de redressement de R autour de r3
-            public int Taille;         // px
-            public double Cx, Cy;      // centroid du détrompeur en vue rectifiée
-        }
-
-        // ==================================================================
-        // POINT D'ENTRÉE : équivalent de tout le script proto.m
-        // ==================================================================
+        //======================================================================
+        // POINT D'ENTRÉE : equivalent de tout le script proto.m
+        //======================================================================
         public static TraitementResult Traiter(Bitmap bmp)
         {
             var res = new TraitementResult();
+
+            // --- Lecture / rgb2gray --------------------------------------------
             int w = bmp.Width, h = bmp.Height;
-            res.W = w;
-            res.Himg = h;
+            res.W = w; res.Himg = h;
 
-            double[] gris = LireNiveauxGris(bmp, w, h);
+            double[] gray;
+            {
+                var bmd = bmp.LockBits(new Rectangle(0, 0, w, h),
+                    ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                try
+                {
+                    gray = new double[w * h];
+                    unsafe
+                    {
+                        byte* p = (byte*)bmd.Scan0;
+                        int stride = bmd.Stride;
+                        for (int y = 0; y < h; y++)
+                        {
+                            byte* row = p + y * stride;
+                            for (int x = 0; x < w; x++)
+                            {
+                                byte b = row[3 * x], g = row[3 * x + 1], r = row[3 * x + 2];
+                                gray[y * w + x] = 0.299 * r + 0.587 * g + 0.114 * b;
+                            }
+                        }
+                    }
+                }
+                finally { bmp.UnlockBits(bmd); }
+            }
 
-            bool[] binaire = Binariser(gris, SEUIL_GRIS);
-            if (!binaire.Any(b => b))
+            // --- Binarisation : BWhole = gray > 250 ------------------------------
+            bool[] BWhole = new bool[w * h];
+            for (int i = 0; i < gray.Length; i++) BWhole[i] = gray[i] > 250;
+
+            if (!BWhole.Any(b => b))
                 throw new Echec("Aucun pixel > 250 : carré non visible ou surexposé.");
 
-            bool[] plein = PlusGrandeComposante(RemplirTrous(binaire, w, h), w, h);
-            bool[] contours = Canny(plein, w, h);
+            // --- BW = imfill(BWhole,'holes') --------------------------------------
+            bool[] BW = RemplirTrous(BWhole, w, h);
 
-            List<Segment> lignes = HoughLignes(contours, w, h, nbPics: 20, seuilRelatif: 0.3, fillGap: 30, minLength: 50);
+            // --- BW = bwareafilt(BW,1) ---------------------------------------------
+            BW = PlusGrandeComposante(BW, w, h);
+
+            // --- E = edge(BW,'canny') -----------------------------------------------
+            bool[] E = Canny(BW, w, h);
+
+            // --- Hough + houghpeaks(20, 0.3*max) + houghlines(FillGap=30, MinLength=50)
+            List<Segment> lignes = HoughLignes(E, w, h,
+                nbPics: 20, seuilRelatif: 0.3, fillGap: 30, minLength: 50);
+
             if (lignes.Count < 2)
                 throw new Echec("Pas assez de droites détectées (Hough).");
 
-            List<Segment> longues = lignes.OrderByDescending(s => s.Longueur).Take(4).ToList();
-            List<PointF> intersections = IntersectionsDroites(longues, w, h);
-            PointF[] coins = TrierCoins(intersections);
+            // --- 4 plus longues droites ------------------------------------------
+            List<Segment> longues = lignes
+                .OrderByDescending(s => s.Longueur)
+                .Take(4)
+                .ToList();
 
-            double[,] H = Homographie(coins);
-            double focale = EstimerFocale(H);
-            if (double.IsNaN(focale) || focale <= 0)
-                throw new Echec("Focale non estimable (contrainte dégénérée).");
-
-            Pose pose = CalculerPose(H, focale, w, h);
-
-            bool[] rectifie, rectifiePlein;
-            Rectifier(binaire, plein, H, w, h, out rectifie, out rectifiePlein);
-
-            bool[] imgRect = PlusGrandeComposante(rectifie, w, h);
-            double cxCarre, cyCarre;
-            if (!Centroid(imgRect, w, h, out cxCarre, out cyCarre))
-                throw new Echec("Carré rectifié vide (centroid impossible).");
-
-            double[] posPlan = PositionCarre(H, pose, cxCarre, cyCarre);
-
-            AnalyseDetrompeur det = AnalyserDetrompeur(gris, w, h, binaire, plein, H, imgRect, cxCarre, cyCarre);
-
-            // Redressement de la pose : rotation autour de la normale r3 pour
-            // amener le détrompeur dans la direction de référence.
-            double[,] Rfinale = det.Trouve
-                ? RotationAutourAxe(pose.R, pose.r3, det.Correction)
-                : pose.R;
-
-            res.Ok = true;
-            res.Binaire = binaire;
-            res.Plein = plein;
-            res.Contours = contours;
-            res.Droites = lignes;
-            res.Longues4 = longues;
-            res.Intersections = intersections;
-            res.CoinHG = coins[0];
-            res.CoinHD = coins[1];
-            res.CoinBD = coins[2];
-            res.CoinBG = coins[3];
-            res.H = H;
-            res.Focale = focale;
-            res.R = Rfinale;
-            res.t = pose.t;
-            res.Yaw = Math.Atan2(Rfinale[1, 0], Rfinale[0, 0]);
-            res.Pitch = Math.Atan2(-Rfinale[2, 0], Math.Sqrt(Rfinale[2, 1] * Rfinale[2, 1] + Rfinale[2, 2] * Rfinale[2, 2]));
-            res.Roll = Math.Atan2(Rfinale[2, 1], Rfinale[2, 2]);
-            res.Rectifie = rectifie;
-            res.RectifiePlein = rectifiePlein;
-            res.AngleDetrompeur = det.Trouve ? det.Angle : double.NaN;
-            res.DetrompeurTrouve = det.Trouve;
-            res.TailleDetrompeur = det.Taille;
-            res.CorrectionAppliquee = det.Correction;
-            res.CentreCarre = new PointF((float)cxCarre, (float)cyCarre);
-            res.CentreDetrompeur = new PointF((float)det.Cx, (float)det.Cy);
-            res.XpCarre = posPlan[3];
-            res.YpCarre = posPlan[4];
-            res.PositionCarre = new[] { posPlan[0], posPlan[1], posPlan[2] };
-            return res;
-        }
-
-        // ==================================================================
-        // ÉTAPES DU PIPELINE (ordre du script MATLAB)
-        // ==================================================================
-
-        // Lecture 24 bits → rgb2gray (une ligne par tâche)
-        private static double[] LireNiveauxGris(Bitmap bmp, int w, int h)
-        {
-            var gris = new double[w * h];
-            var bmd = bmp.LockBits(new Rectangle(0, 0, w, h),
-                ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
-            try
-            {
-                unsafe
-                {
-                    byte* p = (byte*)bmd.Scan0;
-                    int stride = bmd.Stride;
-                    Parallel.For(0, h, y =>
-                    {
-                        byte* row = p + y * stride;
-                        for (int x = 0; x < w; x++)
-                        {
-                            byte b = row[3 * x], g = row[3 * x + 1], r = row[3 * x + 2];
-                            gris[y * w + x] = 0.299 * r + 0.587 * g + 0.114 * b;
-                        }
-                    });
-                }
-            }
-            finally { bmp.UnlockBits(bmd); }
-            return gris;
-        }
-
-        private static bool[] Binariser(double[] gris, int seuil)
-        {
-            var bw = new bool[gris.Length];
-            for (int i = 0; i < gris.Length; i++) bw[i] = gris[i] > seuil;
-            return bw;
-        }
-
-        // Représentation a x + b y + c = 0 des 4 droites, intersections 2x2 dans
-        // l'image, unique(round), puis 4 points les plus éloignés du centre.
-        private static List<PointF> IntersectionsDroites(List<Segment> droites, int w, int h)
-        {
+            // --- Représentation a x + b y + c = 0 --------------------------------
             var ABC = new List<double[]>();
-            foreach (var s in droites)
+            foreach (var s in longues)
             {
                 double x1 = s.P1.X, y1 = s.P1.Y, x2 = s.P2.X, y2 = s.P2.Y;
                 ABC.Add(new[] { y1 - y2, x2 - x1, x1 * y2 - x2 * y1 });
             }
 
+            // --- Intersections 2x2 ------------------------------------------------
             var pts = new List<PointF>();
             for (int i = 0; i < ABC.Count - 1; i++)
             {
@@ -229,7 +158,7 @@ namespace AppCamera
                     if (Math.Abs(det) < 1e-6) continue;
                     double ux = (-ABC[i][2] * ABC[j][1] + ABC[i][1] * ABC[j][2]) / det;
                     double uy = (-ABC[i][0] * ABC[j][2] + ABC[i][2] * ABC[j][0]) / det;
-                    if (ux >= 1 && ux <= w && uy >= 1 && uy <= h)
+                    if (ux >= 1 && ux <= w && uy >= 1 && uy <= h)   // intersections dans l'image
                         pts.Add(new PointF((float)Math.Round(ux), (float)Math.Round(uy)));
                 }
             }
@@ -240,37 +169,30 @@ namespace AppCamera
             if (pts.Count < 4)
                 throw new Echec("Moins de 4 intersections détectées.");
 
+            // --- >4 intersections : garder les 4 plus éloignées du centre (moyenne)
             if (pts.Count > 4)
             {
                 float cx = pts.Average(p => p.X), cy = pts.Average(p => p.Y);
                 pts = pts.OrderByDescending(p => (p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy))
                          .Take(4).ToList();
             }
-            return pts;
-        }
 
-        // s = x+y (min = HG, max = BD), d = x-y (min = BG, max = HD)
-        private static PointF[] TrierCoins(List<PointF> pts)
-        {
+            // --- Réordonnancement : coin HG, HD, BD, BG ---------------------------
             int iHG = 0, iHD = 0, iBD = 0, iBG = 0;
             double sMin = double.MaxValue, sMax = -double.MaxValue;
             double dMin = double.MaxValue, dMax = -double.MaxValue;
             for (int k = 0; k < pts.Count; k++)
             {
-                double s = pts[k].X + pts[k].Y;
-                double d = pts[k].X - pts[k].Y;
+                double s = pts[k].X + pts[k].Y;   // min s = HG, max s = BD
+                double d = pts[k].X - pts[k].Y;   // min d = BG, max d = HD
                 if (s < sMin) { sMin = s; iHG = k; }
                 if (s > sMax) { sMax = s; iBD = k; }
                 if (d < dMin) { dMin = d; iBG = k; }
                 if (d > dMax) { dMax = d; iHD = k; }
             }
-            return new[] { pts[iHG], pts[iHD], pts[iBD], pts[iBG] };
-        }
+            var P_i = new PointF[] { pts[iHG], pts[iHD], pts[iBD], pts[iBG] };
 
-        // Homographie DLT : carré réel 0..270, A 8x9, vecteur propre min de A'*A
-        // (= V(:,end) de [U,S,V]=svd(A)), H = reshape(h,3,3)' / H(3,3).
-        private static double[,] Homographie(PointF[] coins)
-        {
+            // --- Points réels : carré 270 x 270 ----------------------------------
             double[,] P_r =
             {
                 {   0,   0 },
@@ -279,51 +201,43 @@ namespace AppCamera
                 {   0, 270 }
             };
 
-            var A = new double[8, 9];
+            // --- Homographie DLT (A 8x9, vecteur propre min de A'*A, Jacobi) -----
+            double[,] A = new double[8, 9];
             for (int i = 0; i < 4; i++)
             {
                 double X = P_r[i, 0], Y = P_r[i, 1];
-                double u = coins[i].X, v = coins[i].Y;
-                int l = 2 * i;
-                A[l, 0] = -X; A[l, 1] = -Y; A[l, 2] = -1; A[l, 6] = X * u; A[l, 7] = Y * u; A[l, 8] = u;
-                A[l + 1, 3] = -X; A[l + 1, 4] = -Y; A[l + 1, 5] = -1; A[l + 1, 6] = X * v; A[l + 1, 7] = Y * v; A[l + 1, 8] = v;
+                double u = P_i[i].X, v = P_i[i].Y;
+                int li = 2 * i;
+                A[li, 0] = -X; A[li, 1] = -Y; A[li, 2] = -1; A[li, 6] = X * u; A[li, 7] = Y * u; A[li, 8] = u;
+                A[li+ 1, 3] = -X; A[li + 1, 4] = -Y; A[li + 1, 5] = -1; A[li + 1, 6] = X * v; A[li + 1, 7] = Y * v; A[li + 1, 8] = v;
             }
 
-            double[] hv = VecteurPropreMin(MulAAc(A), 9);
+            double[] hv = VecteurPropreMin(MulAAc(A), 9);   // = h = V(:,end) de [U,S,V]=svd(A)
 
-            var H = new double[3, 3];
+            double[,] H = new double[3, 3];
             for (int i = 0; i < 3; i++)
                 for (int j = 0; j < 3; j++)
-                    H[i, j] = hv[3 * i + j];
+                    H[i, j] = hv[3 * i + j];      // reshape(h,3,3)' : H(i,j) = h(i*3 + j)
             double h33 = H[2, 2];
-            for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++)
-                    H[i, j] /= h33;
-            return H;
-        }
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) H[i, j] /= h33;
 
-        // Focale par la contrainte de Zhang : e = (h1' * B * h2)^2 avec
-        // B = inv(K)' * inv(K) = diag(1/f^2, 1/f^2, 1) ; fminsearch depuis f0=1000.
-        private static double EstimerFocale(double[,] H)
-        {
+            // --- Focale : contrainte de Zhang + fminsearch ------------------------
+            int cxp = w / 2, cyp = h / 2;
             double[] h1 = { H[0, 0], H[1, 0], H[2, 0] };
             double[] h2 = { H[0, 1], H[1, 1], H[2, 1] };
 
+            // e = (h1' * B * h2)^2 avec B = inv(K)' * inv(K) = diag(1/f^2, 1/f^2, 1)
             Func<double, double> errFun = f =>
             {
                 double hf = (h1[0] * h2[0] + h1[1] * h2[1]) / (f * f) + h1[2] * h2[2];
                 return hf * hf;
             };
-            return Fminsearch(errFun, 1000);
-        }
+            double focale = Fminsearch(errFun, 1000);   // f0 = 1000
 
-        // Pose : Bpose = inv(K) * H ; lambda = 2/(|b1|+|b2|) ; projection SO(3)
-        // (Gram-Schmidt de r2 sur r1 puis r3 = r1 x r2, équivalent de U*V' pour
-        // une rotation quasi pure).
-        private static Pose CalculerPose(double[,] H, double focale, int w, int h)
-        {
-            int cxp = w / 2, cyp = h / 2;
+            if (double.IsNaN(focale) || focale <= 0)
+                throw new Echec("Focale non estimable (contrainte dégénérée).");
 
+            // --- Pose : Bpose = inv(K) * H ---------------------------------------
             double[,] Kinv =
             {
                 { 1.0 / focale, 0, -cxp / focale },
@@ -338,30 +252,31 @@ namespace AppCamera
                 throw new Echec("Pose non calculable (homographie dégénérée).");
             double lambda = 2 / (normB1 + normB2);
 
-            double[] r1 = Normalize(Scale(b1, lambda));
-            double[] b2c = Add(Scale(b2, lambda), Scale(r1, -Dot(Scale(b2, lambda), r1)));
-            double[] r2 = Normalize(b2c);
+            double[] r1 = Scale(b1, lambda);
+            double[] r2 = Scale(b2, lambda);
+
+            // Projection sur SO(3) (équivalent de U*V' après SVD sur une rot. quasi
+            // pure : Gram-Schmidt de r2 sur r1 puis r3 = r1 x r2).
+            r1 = Normalize(r1);
+            r2 = Normalize(Add(r2, Scale(r1, -Dot(r2, r1))));
             double[] r3 = Cross(r1, r2);
 
-            return new Pose
-            {
-                R = new double[,] { { r1[0], r2[0], r3[0] },
-                                    { r1[1], r2[1], r3[1] },
-                                    { r1[2], r2[2], r3[2] } },
-                t = Scale(b3, lambda),
-                r1 = r1, r2 = r2, r3 = r3
-            };
-        }
+            double[,] R = { { r1[0], r2[0], r3[0] },
+                            { r1[1], r2[1], r3[1] },
+                            { r1[2], r2[2], r3[2] } };
 
-        // imwarp(B, projective2d(inv(H)')) : échantillonnage inverse x_in = H'*(u,v,1)
-        private static void Rectifier(bool[] binaire, bool[] plein, double[,] H,
-                                      int w, int h, out bool[] rectifie, out bool[] rectifiePlein)
-        {
-            rectifie = new bool[w * h];
-            rectifiePlein = new bool[w * h];
+            double[] t = Scale(b3, lambda);
+
+            // --- Rectification : projective2d(inv(H)') + imwarp ------------------
+            // imwarp applique la transformée T (entrée -> sortie) par échantillonnage
+            // inverse : x_in = T^-1 * (u_out, v_out, 1) = H' * (u, v, 1)  car T = inv(H)'.
+            // T = inv(H)', donc T^-1 = H' : échantillonnage inverse direct
+            // Comme dans le script MATLAB final : imwarp s'applique à BWhole
+            // (l'image binarisée AVANT le remplissage des trous).
+            bool[] rectifie = new bool[w * h];
+            bool[] rectifiePlein = new bool[w * h];
             double[,] TinvMat = Transpose(H);   // = H'
-
-            Parallel.For(0, h, v =>
+            for (int v = 0; v < h; v++)
             {
                 for (int u = 0; u < w; u++)
                 {
@@ -373,57 +288,67 @@ namespace AppCamera
                     int xi = (int)Math.Round(x), yi = (int)Math.Round(y);
                     if (xi >= 0 && xi < w && yi >= 0 && yi < h)
                     {
-                        rectifie[v * w + u] = binaire[yi * w + xi];
-                        rectifiePlein[v * w + u] = plein[yi * w + xi];
+                        rectifie[v * w + u] = BWhole[yi * w + xi];   // imwarp(BWhole, Tinv)
+                        rectifiePlein[v * w + u] = BW[yi * w + xi];
                     }
                 }
-            });
-        }
+            }
 
-        // COG du carré (px) → plan du carré via inv(H) → repère caméra via la
-        // pose (r1, r2, t), passage en mm. Renvoie [X, Y, Z, Xp, Yp].
-        private static double[] PositionCarre(double[,] H, Pose pose, double cxCarre, double cyCarre)
-        {
-            double[,] Hinv = Inverse3x3Double(H);
-            double su = Hinv[0, 0] * cxCarre + Hinv[0, 1] * cyCarre + Hinv[0, 2];
-            double sv = Hinv[1, 0] * cxCarre + Hinv[1, 1] * cyCarre + Hinv[1, 2];
-            double sw = Hinv[2, 0] * cxCarre + Hinv[2, 1] * cyCarre + Hinv[2, 2];
+            // --- Détrompeur ---------------------------------------------------------
+
+            // img_rect = bwareafilt(img_rect,1) : plus grande composante de la vue rectifiée
+            bool[] imgRect = PlusGrandeComposante(rectifie, w, h);
+
+            // centroids de la région carrée
+            Centroid(imgRect, w, h, out double cxCarre, out double cyCarre);
+
+            // --- Position 3D du COG du carré (frame caméra) -----------------------
+            // 1) COG pixel -> coordonnées plan (Xp, Yp) via inv(H)
+            double[,] Hinv2 = Inverse3x3Double(H);
+            double su = Hinv2[0, 0] * cxCarre + Hinv2[0, 1] * cyCarre + Hinv2[0, 2];
+            double sv = Hinv2[1, 0] * cxCarre + Hinv2[1, 1] * cyCarre + Hinv2[1, 2];
+            double sw = Hinv2[2, 0] * cxCarre + Hinv2[2, 1] * cyCarre + Hinv2[2, 2];
             if (Math.Abs(sw) < 1e-12) throw new Echec("inv(H) : COG non projetable.");
-            double Xp = su / sw, Yp = sv / sw;
+            double Xp = su / sw, Yp = sv / sw;   // 0..270 (unités du carré)
 
+            // 2) Point du plan (Xp, Yp, 0) -> repère caméra : P = r1*Xp + r2*Yp + t.
+            //    Le Z obtenu EST la profondeur du plan : c'est l'information
+            //    "distance depuis la taille apparente" portée par l'homographie.
             double[] Pcam =
             {
-                pose.r1[0] * Xp + pose.r2[0] * Yp + pose.t[0],
-                pose.r1[1] * Xp + pose.r2[1] * Yp + pose.t[1],
-                pose.r1[2] * Xp + pose.r2[2] * Yp + pose.t[2]
+                r1[0] * Xp + r2[0] * Yp + t[0],
+                r1[1] * Xp + r2[1] * Yp + t[1],
+                r1[2] * Xp + r2[2] * Yp + t[2]
             };
-            double[] mm = Scale(Pcam, COTE_CARRE_MM);
-            return new[] { mm[0], mm[1], mm[2], Xp, Yp };
-        }
 
-        // ==================================================================
-        // DÉTROMPEUR
-        // ==================================================================
+            // 3) Passage en mm : le carré réel mesure COTE_CARRE_MM mm (côté 270).
+            const double COTE_CARRE_MM = 270.0;
+            double[] PcamMM = Scale(Pcam, COTE_CARRE_MM);
 
-        // Le détrompeur = pixels remplis par imfill (BW && !masque) dans
-        // l'image ORIGINALE, centroid projeté en vue rectifiée par T = inv(H)'.
-        // Fallback : plus grand trou de la vue rectifiée si rien n'est trouvé.
-        private static AnalyseDetrompeur AnalyserDetrompeur(double[] gris, int w, int h,
-            bool[] binaire, bool[] plein, double[,] H, bool[] imgRect,
-            double cxCarre, double cyCarre)
-        {
-            var det = new AnalyseDetrompeur { Cx = cxCarre, Cy = cyCarre };
-
-            bool[] detrompeurImg = DifferenceDetrompeur(gris, w, h, plein, binaire);
+            // --- Détrompeur : méthode robuste ------------------------------------
+            // Le détrompeur = les pixels REMPLIS par imfill, c'est-à-dire la
+            // différence entre BW (après imfill) et BWhole (avant imfill),
+            // calculée dans l'image ORIGINALE. On prend la plus grande composante
+            // puis on projette son centroid dans la vue rectifiée par T = inv(H)'.
+            // (L'ancienne méthode "plus grand trou de img_rect" échouait quand le
+            // détrompeur touche le bord du carré ou que ses pixels dépassent 250.)
+            // Si les pixels du trou passent le seuil (réflexion), le trou n'est
+            // plus fermé et imfill ne le remplit plus : DifferenceDetrompeur
+            // réessaie avec un seuil plus haut (252, 254) et une fermeture
+            // morphologique avant imfill. La chaîne principale (H, pose) reste
+            // calculée au seuil 250, fidèle au script MATLAB.
+            bool[] detrompeurImg = DifferenceDetrompeur(gray, w, h, BW, BWhole);
             if (detrompeurImg != null)
                 detrompeurImg = PlusGrandeComposante(detrompeurImg, w, h);
 
-            bool detOk = false;
+            int tailleDet = 0;
+            double cxDet = cxCarre, cyDet = cyCarre;
             double cxHole = cxCarre, cyHole = cyCarre;
-
-            if (detrompeurImg != null && Centroid(detrompeurImg, w, h, out cxHole, out cyHole))
+            bool detOk = detrompeurImg != null &&
+                         Centroid(detrompeurImg, w, h, out cxHole, out cyHole);
+            if (detOk)
             {
-                det.Taille = CompterPixels(detrompeurImg);
+                tailleDet = CompterPixels(detrompeurImg);
 
                 // Projection centroid trou -> vue rectifiée : q = T * p, T = inv(H)'
                 double[,] Tmat = Transpose(Inverse3x3Double(H));
@@ -432,37 +357,77 @@ namespace AppCamera
                 double qw = Tmat[2, 0] * cxHole + Tmat[2, 1] * cyHole + Tmat[2, 2];
                 if (Math.Abs(qw) > 1e-12)
                 {
-                    det.Cx = qx / qw;
-                    det.Cy = qy / qw;
-                    detOk = true;
+                    cxDet = qx / qw;
+                    cyDet = qy / qw;
                 }
+                else detOk = false;
             }
 
+            // Fallback : si la différence imfill est vide (trou non fermé), on
+            // retente avec la recherche du plus grand trou de la vue rectifiée.
             if (!detOk)
             {
-                bool[] fallback = TrouPlusGrand(imgRect, w, h);
-                if (Centroid(fallback, w, h, out det.Cx, out det.Cy))
-                {
-                    det.Taille = CompterPixels(fallback);
-                    detOk = true;
-                }
+                bool[] detrompeurFb = TrouPlusGrand(imgRect, w, h);
+                detOk = Centroid(detrompeurFb, w, h, out cxDet, out cyDet);
+                if (detOk) tailleDet = CompterPixels(detrompeurFb);
             }
 
-            if (!detOk)
-                return det;
+            double dx = cxCarre - cxDet;
+            double dy = cyCarre - cyDet;
+            double angleDetrompeur = Math.Atan2(dx, dy);   // atan2(dx,dy) comme en MATLAB
+            if (!detOk) angleDetrompeur = double.NaN;      // pas de détrompeur visible
 
-            det.Trouve = true;
-            det.Angle = Math.Atan2(cxCarre - det.Cx, cyCarre - det.Cy);  // atan2(dx,dy)
-            det.Correction = ANGLE_REFERENCE_DETROMPEUR - det.Angle;
-            return det;
+            // Angle "corrigé" : l'homographie a été construite avec le détrompeur
+            // non pris en compte. Le vecteur COG carré -> COG détrompeur décrit
+            // l'orientation réelle du carré dans son plan. On redresse la pose R
+            // en tournant autour de la normale du plan (r3) pour amener le
+            // détrompeur dans la direction de référence voulu (ici : vers le haut
+            // de l'image rectifiée, soit dy < 0 => angle de référence -90°).
+            // Si le détrompeur doit pointer ailleurs, changer AngleReference.
+            double AngleReference = -Math.PI / 2.0;
+            double correction = detOk ? AngleReference - angleDetrompeur : 0.0;
+
+            double[,] Rcorr = RotationAutourAxe(R, r3, correction);
+
+            // --- Angles d'Euler (yaw/pitch/roll), après correction détrompeur ---
+            double yaw = Math.Atan2(Rcorr[1, 0], Rcorr[0, 0]);
+            double pitch = Math.Atan2(-Rcorr[2, 0], Math.Sqrt(Rcorr[2, 1] * Rcorr[2, 1] + Rcorr[2, 2] * Rcorr[2, 2]));
+            double roll = Math.Atan2(Rcorr[2, 1], Rcorr[2, 2]);
+
+            res.Ok = true;
+            res.Binaire = BWhole; res.Plein = BW; res.Contours = E;
+            res.Droites = lignes; res.Longues4 = longues;
+            res.Intersections = pts;
+            res.CoinHG = P_i[0]; res.CoinHD = P_i[1]; res.CoinBD = P_i[2]; res.CoinBG = P_i[3];
+            res.H = H; res.Focale = focale;
+            res.R = Rcorr; res.t = t;
+            res.Yaw = yaw; res.Pitch = pitch; res.Roll = roll;
+            res.Rectifie = rectifie;
+            res.RectifiePlein = rectifiePlein;
+            res.AngleDetrompeur = angleDetrompeur;
+            res.DetrompeurTrouve = detOk;
+            res.TailleDetrompeur = tailleDet;
+            res.CorrectionAppliquee = correction;
+            res.CentreCarre = new PointF((float)cxCarre, (float)cyCarre);
+            res.CentreDetrompeur = new PointF((float)cxDet, (float)cyDet);
+            res.XpCarre = Xp; res.YpCarre = Yp;
+            res.PositionCarre = PcamMM;
+            return res;
         }
 
-        // Différence imfill (BW && !masque) dans l'image originale. Candidats :
-        // seuil 250 fidèle MATLAB, puis 252/254 avec fermeture morphologique 3x3
-        // avant imfill ; on garde le plus grand trou rempli (monter le seuil
-        // restitue les pixels du trou enlevés par la réflexion). Garde-fou :
-        // détrompeur ≥ MIN_PIXELS_DETROMPEUR et ≤ 50 % de la surface du carré.
-        private static bool[] DifferenceDetrompeur(double[] gris, int w, int h,
+        //======================================================================
+        // Détrompeur : différence imfill (BW && !masque) dans l'image originale.
+        // Si les pixels du trou passent le seuil (réflexion), le trou rempli est
+        // réduit (croissant biaisé) voire vide : on essaie plusieurs candidats
+        // (seuil 250 fidèle MATLAB, puis 252 / 254 avec fermeture morphologique
+        // 3x3 avant imfill) et on garde le plus grand trou rempli : monter le
+        // seuil restitue les pixels du trou enlevés par la réflexion. Garde-fou :
+        // le détrompeur reste petit devant le carré (≤ 50 % de sa surface).
+        //======================================================================
+        private const int SEUIL_GRIS = 250;
+        private const int MIN_PIXELS_DETROMPEUR = 20;
+
+        private static bool[] DifferenceDetrompeur(double[] gray, int w, int h,
                                                    bool[] BW, bool[] BWhole)
         {
             int aireMax = CompterPixels(BW) / 2;
@@ -491,7 +456,7 @@ namespace AppCamera
                 else
                 {
                     masque = new bool[w * h];
-                    for (int i = 0; i < gris.Length; i++) masque[i] = gris[i] > essai.seuil;
+                    for (int i = 0; i < gray.Length; i++) masque[i] = gray[i] > essai.seuil;
                     if (essai.fermeture) masque = FermetureMorpho(masque, w, h);
                     plein = RemplirTrous(masque, w, h);
                 }
@@ -510,8 +475,11 @@ namespace AppCamera
             return meilleur;
         }
 
+        //======================================================================
         // Fermeture morphologique 3x3 (dilatation puis érosion, 8-connexe) :
-        // rebouche les manques du masque blanc pour que imfill referme le trou.
+        // rebouche les petits manques dans le masque blanc pour que imfill
+        // referme le détrompeur même si quelques pixels dépassent le seuil.
+        //======================================================================
         private static bool[] FermetureMorpho(bool[] bw, int w, int h)
         {
             var dil = new bool[w * h];
@@ -544,14 +512,100 @@ namespace AppCamera
             return ero;
         }
 
-        // ==================================================================
-        // PRIMITIVES BINAIRES (imfill, bwareafilt, regionprops, bwarea)
-        // ==================================================================
+        //======================================================================
+        // Centroid d'une composante (égivalent de regionprops 'Centroid')
+        //======================================================================
+        private static int CompterPixels(bool[] bw)
+        {
+            int n = 0;
+            foreach (bool b in bw) if (b) n++;
+            return n;
+        }
 
-        // imfill(bw, 'holes') : BFS 4-connexe depuis la bordure sur le fond ;
-        // le fond non atteint = trou → devient objet.
+        private static bool Centroid(bool[] bw, int w, int h, out double cx, out double cy)
+        {
+            long sx = 0, sy = 0, n = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (bw[y * w + x]) { sx += x; sy += y; n++; }
+            if (n == 0) { cx = cy = 0; return false; }
+            cx = (double)sx / n;
+            cy = (double)sy / n;
+            return true;
+        }
+
+        //======================================================================
+        // Plus grand TROU d'une image binaire : plus grande composante du
+        // complément non connectée à la bordure (le trou, pas le fond externe).
+        // Équivalent de bwareafilt(imcomplement(img_rect),1) restreint à l'intérieur.
+        //======================================================================
+        private static bool[] TrouPlusGrand(bool[] img, int w, int h)
+        {
+            // BFS depuis la bordure sur le complément : marque le fond externe
+            var fondExterne = new bool[w * h];
+            var vu = new bool[w * h];
+            var q = new Queue<int>();
+
+            for (int x = 0; x < w; x++)
+            {
+                if (!img[x]) { fondExterne[x] = true; vu[x] = true; q.Enqueue(x); }
+                int b = (h - 1) * w + x;
+                if (!img[b]) { fondExterne[b] = true; vu[b] = true; q.Enqueue(b); }
+            }
+            for (int y = 0; y < h; y++)
+            {
+                int l = y * w, r = y * w + w - 1;
+                if (!img[l]) { fondExterne[l] = true; vu[l] = true; q.Enqueue(l); }
+                if (!img[r]) { fondExterne[r] = true; vu[r] = true; q.Enqueue(r); }
+            }
+            while (q.Count > 0)
+            {
+                int i = q.Dequeue();
+                int x = i % w, y = i / w;
+                Action<int> essai = j =>
+                {
+                    if (j >= 0 && j < w * h && !img[j] && !vu[j]) { vu[j] = true; q.Enqueue(j); }
+                };
+                if (x > 0) essai(i - 1);
+                if (x < w - 1) essai(i + 1);
+                if (y > 0) essai(i - w);
+                if (y < h - 1) essai(i + w);
+            }
+
+            // Composantes du complément restantes = trous. On garde la plus grande.
+            var meilleur = new bool[w * h];
+            int tailleMeilleure = 0;
+            for (int i = 0; i < w * h; i++)
+            {
+                if (img[i] || vu[i]) continue;
+                var groupe = new List<int> { i };
+                vu[i] = true;
+                for (int k = 0; k < groupe.Count; k++)
+                {
+                    int j = groupe[k];
+                    int x = j % w, y = j / w;
+                    Action<int> essai = m =>
+                    {
+                        if (m >= 0 && m < w * h && !img[m] && !vu[m]) { vu[m] = true; groupe.Add(m); }
+                    };
+                    if (x > 0) essai(j - 1);
+                    if (x < w - 1) essai(j + 1);
+                    if (y > 0) essai(j - w);
+                    if (y < h - 1) essai(j + w);
+                }
+                if (groupe.Count > tailleMeilleure)
+                {
+                    tailleMeilleure = groupe.Count;
+                    Array.Clear(meilleur, 0, meilleur.Length);
+                    foreach (int m in groupe) meilleur[m] = true;
+                }
+            }
+            return meilleur;
+        }
         private static bool[] RemplirTrous(bool[] bw, int w, int h)
         {
+            // fond = ~bw ; on marque par BFS 4-connexe le fond accessible
+            // depuis la bordure. Le reste est un trou -> devient objet.
             var hors = new bool[w * h];
             var q = new Queue<int>();
             Func<int, bool> fond = i => !bw[i];
@@ -589,7 +643,9 @@ namespace AppCamera
             return res;
         }
 
+        //======================================================================
         // bwareafilt(BW,1) : plus grande composante connexe (4-connexe)
+        //======================================================================
         private static bool[] PlusGrandeComposante(bool[] bw, int w, int h)
         {
             var keep = new bool[w * h];
@@ -622,116 +678,17 @@ namespace AppCamera
             return keep;
         }
 
-        private static int CompterPixels(bool[] bw)
-        {
-            int n = 0;
-            foreach (bool b in bw) if (b) n++;
-            return n;
-        }
-
-        private static bool Centroid(bool[] bw, int w, int h, out double cx, out double cy)
-        {
-            long sx = 0, sy = 0, n = 0;
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    if (bw[y * w + x]) { sx += x; sy += y; n++; }
-            if (n == 0) { cx = cy = 0; return false; }
-            cx = (double)sx / n;
-            cy = (double)sy / n;
-            return true;
-        }
-
-        // Plus grand TROU d'une image binaire : plus grande composante du
-        // complément non connectée à la bordure (le trou, pas le fond externe).
-        // Équivalent de bwareafilt(imcomplement(img),1) restreint à l'intérieur.
-        private static bool[] TrouPlusGrand(bool[] img, int w, int h)
-        {
-            var fondExterne = new bool[w * h];
-            var vu = new bool[w * h];
-            var q = new Queue<int>();
-
-            for (int x = 0; x < w; x++)
-            {
-                if (!img[x]) { fondExterne[x] = true; vu[x] = true; q.Enqueue(x); }
-                int b = (h - 1) * w + x;
-                if (!img[b]) { fondExterne[b] = true; vu[b] = true; q.Enqueue(b); }
-            }
-            for (int y = 0; y < h; y++)
-            {
-                int l = y * w, r = y * w + w - 1;
-                if (!img[l]) { fondExterne[l] = true; vu[l] = true; q.Enqueue(l); }
-                if (!img[r]) { fondExterne[r] = true; vu[r] = true; q.Enqueue(r); }
-            }
-            while (q.Count > 0)
-            {
-                int i = q.Dequeue();
-                int x = i % w, y = i / w;
-                Action<int> essai = j =>
-                {
-                    if (j >= 0 && j < w * h && !img[j] && !vu[j]) { vu[j] = true; q.Enqueue(j); }
-                };
-                if (x > 0) essai(i - 1);
-                if (x < w - 1) essai(i + 1);
-                if (y > 0) essai(i - w);
-                if (y < h - 1) essai(i + w);
-            }
-
-            var meilleur = new bool[w * h];
-            int tailleMeilleure = 0;
-            for (int i = 0; i < w * h; i++)
-            {
-                if (img[i] || vu[i]) continue;
-                var groupe = new List<int> { i };
-                vu[i] = true;
-                for (int k = 0; k < groupe.Count; k++)
-                {
-                    int j = groupe[k];
-                    int x = j % w, y = j / w;
-                    Action<int> essai = m =>
-                    {
-                        if (m >= 0 && m < w * h && !img[m] && !vu[m]) { vu[m] = true; groupe.Add(m); }
-                    };
-                    if (x > 0) essai(j - 1);
-                    if (x < w - 1) essai(j + 1);
-                    if (y > 0) essai(j - w);
-                    if (y < h - 1) essai(j + w);
-                }
-                if (groupe.Count > tailleMeilleure)
-                {
-                    tailleMeilleure = groupe.Count;
-                    Array.Clear(meilleur, 0, meilleur.Length);
-                    foreach (int m in groupe) meilleur[m] = true;
-                }
-            }
-            return meilleur;
-        }
-
-        // ==================================================================
-        // CONTOURS (edge Canny) — boucles parallélisées par lignes
-        // ==================================================================
-
+        //======================================================================
+        // edge(BW,'canny') : Gaussien 5x5 (sigma≈1.4), Sobel, NMS, hystérésis
+        // Seuils dans l'esprit de MATLAB sur image logique : 70% / 40% du spectre
+        // des magnitudes non nulles.
+        //======================================================================
         private static bool[] Canny(bool[] bw, int w, int h)
         {
             double[] img = new double[w * h];
             for (int i = 0; i < bw.Length; i++) img[i] = bw[i] ? 1.0 : 0.0;
 
-            double[] lis = LisserGaussien(img, w, h);
-            double[] mag, dir;
-            GradientSobel(lis, w, h, out mag, out dir);
-
-            // Seuils dans l'esprit de MATLAB sur image logique : 70 % / 40 % du
-            // spectre des magnitudes non nulles.
-            var mags = mag.Where(m => m > 0).OrderBy(m => m).ToList();
-            double high = mags.Count > 0 ? mags[(int)Math.Floor(0.7 * (mags.Count - 1))] : 0;
-            double low = high * 0.4;
-
-            double[] nms = SuppressionNonMaxima(mag, dir, w, h);
-            return Hysteresis(nms, high, low, w, h);
-        }
-
-        // Lissage gaussien 5x5 (sigma ≈ 1.4), pré-traitement de edge/canny
-        private static double[] LisserGaussien(double[] img, int w, int h)
-        {
+            // --- lissage gaussien 5x5 (comme le pré-traitement de edge/canny)
             double[,] g5 =
             {
                 {2, 4,  5,  4,  2},
@@ -740,9 +697,8 @@ namespace AppCamera
                 {4, 9, 12,  9,  4},
                 {2, 4,  5,  4,  2}
             };
-            var lis = new double[w * h];
-            Parallel.For(0, h, y =>
-            {
+            double[] lis = new double[w * h];
+            for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
                     double s = 0, p = 0;
@@ -755,22 +711,17 @@ namespace AppCamera
                         }
                     lis[y * w + x] = s / p;
                 }
-            });
-            return lis;
-        }
 
-        private static double MagAt(double[] m, int ww, int hh, int xx, int yy)
-        {
-            if (xx < 1 || xx >= ww - 1 || yy < 1 || yy >= hh - 1) return 0;
-            return m[yy * ww + xx];
-        }
-
-        private static void GradientSobel(double[] lis, int w, int h, out double[] mag, out double[] dir)
-        {
-            mag = new double[w * h];
-            dir = new double[w * h];
-            Parallel.For(1, h - 1, y =>
+            double MagAt(double[] m, int ww, int hh, int xx, int yy)
             {
+                if (xx < 1 || xx >= ww - 1 || yy < 1 || yy >= hh - 1) return 0;
+                return m[yy * ww + xx];
+            }
+
+            // --- gradient Sobel
+            double[] mag = new double[w * h];
+            double[] dir = new double[w * h];
+            for (int y = 1; y < h - 1; y++)
                 for (int x = 1; x < w - 1; x++)
                 {
                     double a = lis[(y - 1) * w + x - 1], b = lis[(y - 1) * w + x], c = lis[(y - 1) * w + x + 1];
@@ -781,14 +732,15 @@ namespace AppCamera
                     mag[y * w + x] = Math.Sqrt(gx * gx + gy * gy);
                     dir[y * w + x] = Math.Atan2(gy, gx);
                 }
-            });
-        }
 
-        private static double[] SuppressionNonMaxima(double[] mag, double[] dir, int w, int h)
-        {
+            // --- seuils (70% du spectre, puis 40% du seuil haut)
+            var mags = mag.Where(m => m > 0).OrderBy(m => m).ToList();
+            double high = mags.Count > 0 ? mags[(int)Math.Floor(0.7 * (mags.Count - 1))] : 0;
+            double low = high * 0.4;
+
+            // --- suppression des non-maxima
             var nms = new double[w * h];
-            Parallel.For(1, h - 1, y =>
-            {
+            for (int y = 1; y < h - 1; y++)
                 for (int x = 1; x < w - 1; x++)
                 {
                     if (mag[y * w + x] <= 0) continue;
@@ -804,13 +756,8 @@ namespace AppCamera
                         m >= MagAt(mag, w, h, x - dx1, y - dy1))
                         nms[y * w + x] = m;
                 }
-            });
-            return nms;
-        }
 
-        // Hystérésis : BFS depuis les contours forts vers les faibles
-        private static bool[] Hysteresis(double[] nms, double high, double low, int w, int h)
-        {
+            // --- hystérésis (BFS depuis les contours forts)
             var edge = new bool[w * h];
             var q = new Queue<int>();
             for (int i = 0; i < nms.Length; i++)
@@ -831,24 +778,24 @@ namespace AppCamera
             return edge;
         }
 
-        // ==================================================================
-        // HOUGH (hough + houghpeaks + houghlines)
-        // ==================================================================
+        private static int Clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
 
+        //======================================================================
+        // hough + houghpeaks + houghlines
+        //======================================================================
         private static List<Segment> HoughLignes(bool[] edge, int w, int h,
             int nbPics, double seuilRelatif, int fillGap, int minLength)
         {
             double diag = Math.Sqrt(w * w + h * h);
             int nbTheta = 180;                                    // theta = 0°..179°, pas 1°
             int nbRho = (int)Math.Ceiling(2 * diag) + 1;          // rho ∈ [-diag, diag], pas 1
-            var Hacc = new int[nbRho, nbTheta];
+            int[,] Hacc = new int[nbRho, nbTheta];
 
             double[] cosT = new double[nbTheta], sinT = new double[nbTheta];
             for (int t = 0; t < nbTheta; t++)
             {
                 double th = t * Math.PI / 180.0;
-                cosT[t] = Math.Cos(th);
-                sinT[t] = Math.Sin(th);
+                cosT[t] = Math.Cos(th); sinT[t] = Math.Sin(th);
             }
 
             var px = new List<int>();
@@ -859,22 +806,18 @@ namespace AppCamera
 
             if (px.Count == 0) throw new Echec("Aucun pixel de contour (Canny).");
 
-            // Accumulateur : une tâche par colonne theta (écritures disjointes)
-            int diagInt = (int)diag;
-            Parallel.For(0, nbTheta, t =>
-            {
-                double c = cosT[t], s = sinT[t];
-                for (int k = 0; k < px.Count; k++)
+            // --- accumulateur
+            for (int k = 0; k < px.Count; k++)
+                for (int t = 0; t < nbTheta; t++)
                 {
-                    int ri = (int)Math.Round(px[k] * c + py[k] * s) + diagInt;
+                    int ri = (int)Math.Round(px[k] * cosT[t] + py[k] * sinT[t]) + (int)diag;
                     if (ri >= 0 && ri < nbRho) Hacc[ri, t]++;
                 }
-            });
 
             double seuil = seuilRelatif * Max2D(Hacc);
 
-            // houghpeaks : maxima locaux > seuil, suppression de voisinage 5x5
-            var pics = new List<Tuple<int, int>>();
+            // --- houghpeaks : maxima locaux > seuil, puis suppression de voisinage 5x5
+            var pics = new List<(int rho, int theta)>();
             var masque = new HashSet<int>();
             for (int p = 0; p < nbPics; p++)
             {
@@ -896,7 +839,7 @@ namespace AppCamera
                         if (ok && v > bestV) { bestV = v; bestR = r; bestT = t; }
                     }
                 if (bestR < 0) break;
-                pics.Add(Tuple.Create(bestR, bestT));
+                pics.Add((bestR, bestT));
                 for (int dr = -2; dr <= 2; dr++)
                     for (int dt = -2; dt <= 2; dt++)
                     {
@@ -907,41 +850,44 @@ namespace AppCamera
 
             if (pics.Count == 0) throw new Echec("Aucun pic dans l'accumulateur de Hough.");
 
-            // houghlines : pixels proches de la droite (tolérance 1 px), segments
+            // --- houghlines : pixels proches de la droite, puis segments
             var lignes = new List<Segment>();
             foreach (var pic in pics)
             {
-                double rho = pic.Item1 - diag;
-                double theta = pic.Item2 * Math.PI / 180.0;
+                double rho = pic.rho - diag;
+                double theta = pic.theta * Math.PI / 180.0;
                 double c = Math.Cos(theta), s = Math.Sin(theta);
 
-                var lp = new List<Tuple<int, int>>();
+                // pixels du contour sur la droite (tolérance 1 pixel, comme MATLAB)
+                var lp = new List<(int x, int y)>();
                 for (int k = 0; k < px.Count; k++)
                 {
                     double rhoPix = px[k] * c + py[k] * s;
                     if (Math.Abs(rhoPix - rho) <= 0.5)
-                        lp.Add(Tuple.Create(px[k], py[k]));
+                        lp.Add((px[k], py[k]));
                 }
                 if (lp.Count < 2) continue;
 
-                // Direction locale : perpendiculaire au normal (c, s), croissante en y
+                // direction locale de la droite : perpendiculaire au normal (c,s),
+                // orientée pour croître en y (comme la base linéaire de houghlines)
                 double dx = -s, dy = c;
                 if (dy < 0 || (Math.Abs(dy) < 1e-12 && dx < 0)) { dx = -dx; dy = -dy; }
 
-                Func<Tuple<int, int>, double> coord = p => p.Item1 * dx + p.Item2 * dy;
+                double coord((int x, int y) p) => p.x * dx + p.y * dy;
+
                 lp.Sort((a, b) => coord(a).CompareTo(coord(b)));
 
-                // Découpage selon FillGap (30 px) le long de la droite
+                // découpage selon FillGap (30 px) le long de la droite
                 double? last = null;
-                var seg = new List<Tuple<int, int>>();
-                var segments = new List<List<Tuple<int, int>>>();
+                var seg = new List<(int x, int y)>();
+                var segments = new List<List<(int x, int y)>>();
                 foreach (var p in lp)
                 {
                     double cc = coord(p);
                     if (last.HasValue && cc - last.Value > fillGap)
                     {
                         segments.Add(seg);
-                        seg = new List<Tuple<int, int>>();
+                        seg = new List<(int x, int y)>();
                     }
                     seg.Add(p);
                     last = cc;
@@ -952,9 +898,9 @@ namespace AppCamera
                 {
                     var p1 = sg.First();
                     var p2 = sg.Last();
-                    double L = Math.Sqrt(Math.Pow(p2.Item1 - p1.Item1, 2) + Math.Pow(p2.Item2 - p1.Item2, 2));
+                    double L = Math.Sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y));
                     if (L >= minLength)
-                        lignes.Add(new Segment { P1 = new PointF(p1.Item1, p1.Item2), P2 = new PointF(p2.Item1, p2.Item2), Longueur = L });
+                        lignes.Add(new Segment { P1 = new PointF(p1.x, p1.y), P2 = new PointF(p2.x, p2.y), Longueur = L });
                 }
             }
             return lignes;
@@ -967,11 +913,9 @@ namespace AppCamera
             return m;
         }
 
-        // ==================================================================
-        // MATHS
-        // ==================================================================
-
+        //======================================================================
         // fminsearch unidimensionnel (Nelder-Mead simplifié, f0 = 1000)
+        //======================================================================
         private static double Fminsearch(Func<double, double> f, double x0)
         {
             double x1 = x0, x2 = x0 + Math.Max(0.05, Math.Abs(x0) * 0.05);
@@ -997,8 +941,11 @@ namespace AppCamera
             return fx1 <= fx2 ? x1 : x2;
         }
 
-        // Vecteur propre de la plus petite valeur propre d'une symétrique
-        // (méthode de Jacobi) — même vecteur que V(:,end) de [U,S,V]=svd(A).
+        //======================================================================
+        // Vecteur propre associé à la plus petite valeur propre d'une matrice
+        // symétrique (ici A'*A, 9x9) par la méthode de Jacobi. Convergence rapide
+        // et simple ; donne le même vecteur que V(:,end) de [U,S,V]=svd(A).
+        //======================================================================
         private static double[] VecteurPropreMin(double[,] mat, int n)
         {
             var a = (double[,])mat.Clone();
@@ -1053,6 +1000,7 @@ namespace AppCamera
             return res;
         }
 
+        /// A'*A pour la matrice 8x9 du DLT.
         private static double[,] MulAAc(double[,] A)
         {
             int m = A.GetLength(0), n = A.GetLength(1);
@@ -1067,6 +1015,9 @@ namespace AppCamera
             return C;
         }
 
+        //======================================================================
+        // Petites opérations matricielles
+        //======================================================================
         private static double[,] Mul(double[,] A, double[,] B)
         {
             int n = A.GetLength(0), m = B.GetLength(1), k = A.GetLength(1);
@@ -1100,13 +1051,17 @@ namespace AppCamera
         private static double[] Add(double[] a, double[] b) => new[] { a[0] + b[0], a[1] + b[1], a[2] + b[2] };
         private static double[] Normalize(double[] v) { double n = Norme(v); return Scale(v, 1.0 / n); }
 
-        // Rotation R' = R_axis(u, a) * R (formule de Rodrigues)
+        //======================================================================
+        // Rotation d'une matrice 3x3 autour d'un axe unitaire u, d'angle a :
+        // formule de Rodrigues. R' = R_axis * R.
+        //======================================================================
         private static double[,] RotationAutourAxe(double[,] R, double[] u, double a)
         {
             double c = Math.Cos(a), s = Math.Sin(a), t = 1 - c;
             double[] uu = Normalize(u);
             double x = uu[0], y = uu[1], z = uu[2];
 
+            // matrice élémentaire de rotation autour de u
             double[,] Ra =
             {
                 { t*x*x + c,   t*x*y - s*z, t*x*z + s*y },
@@ -1129,7 +1084,5 @@ namespace AppCamera
                 {  (A[1,0]*A[2,1]-A[1,1]*A[2,0]) / det, -(A[0,0]*A[2,1]-A[0,2]*A[2,0]) / det,  (A[0,0]*A[1,1]-A[0,1]*A[1,0]) / det }
             };
         }
-
-        private static int Clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
     }
 }
