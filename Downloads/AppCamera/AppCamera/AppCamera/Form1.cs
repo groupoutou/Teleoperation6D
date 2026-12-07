@@ -241,7 +241,9 @@ namespace AppCamera
                     chkOrientCam.Enabled = false;
                     chkOrientCam.Checked = false;
                 }
-                boutVersRobot.Enabled = m_robot.Connecte && m_dernierResultat != null;
+                // Activé dès la connexion : si aucun traitement n'est encore
+                // disponible, le clic affichera le message adéquat.
+                boutVersRobot.Enabled = m_robot.Connecte;
             }
             catch (Exception ex)
             {

@@ -357,6 +357,7 @@
             // timAuto
             // 
             this.timAuto.Interval = 1500;
+            this.timAuto.Enabled = true;
             this.timAuto.Tick += new System.EventHandler(this.timAuto_Tick);
             // 
             // pbResultat
