@@ -1,0 +1,139 @@
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\AppCamera.exe.config
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\AppCamera.exe
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\AppCamera.pdb
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\Microsoft.Win32.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\netstandard.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.AppContext.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Collections.Concurrent.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Collections.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Collections.NonGeneric.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Collections.Specialized.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.ComponentModel.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.ComponentModel.EventBasedAsync.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.ComponentModel.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.ComponentModel.TypeConverter.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Console.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Data.Common.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.Contracts.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.Debug.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.FileVersionInfo.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.Process.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.StackTrace.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.TextWriterTraceListener.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.Tools.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.TraceSource.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Diagnostics.Tracing.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Drawing.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Dynamic.Runtime.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Globalization.Calendars.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Globalization.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Globalization.Extensions.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.Compression.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.Compression.ZipFile.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.FileSystem.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.FileSystem.DriveInfo.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.FileSystem.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.FileSystem.Watcher.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.IsolatedStorage.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.MemoryMappedFiles.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.Pipes.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.IO.UnmanagedMemoryStream.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Linq.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Linq.Expressions.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Linq.Parallel.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Linq.Queryable.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.Http.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.NameResolution.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.NetworkInformation.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.Ping.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.Requests.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.Security.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.Sockets.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.WebHeaderCollection.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.WebSockets.Client.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Net.WebSockets.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.ObjectModel.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Reflection.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Reflection.Extensions.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Reflection.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Resources.Reader.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Resources.ResourceManager.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Resources.Writer.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.CompilerServices.VisualC.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.Extensions.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.Handles.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.InteropServices.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.InteropServices.RuntimeInformation.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.Numerics.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.Serialization.Formatters.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.Serialization.Json.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.Serialization.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Runtime.Serialization.Xml.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.Claims.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.Cryptography.Algorithms.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.Cryptography.Csp.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.Cryptography.Encoding.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.Cryptography.Primitives.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.Cryptography.X509Certificates.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.Principal.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Security.SecureString.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Text.Encoding.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Text.Encoding.Extensions.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Text.RegularExpressions.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Threading.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Threading.Overlapped.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Threading.Tasks.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Threading.Tasks.Parallel.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Threading.Thread.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Threading.ThreadPool.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Threading.Timer.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.ValueTuple.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Xml.ReaderWriter.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Xml.XDocument.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Xml.XmlDocument.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Xml.XmlSerializer.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Xml.XPath.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\System.Xml.XPath.XDocument.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\MvCameraControl.Net.dll
+D:\DEV\HIKRobot\AppCamera\AppCamera\bin\x64\Debug\MvCameraControl.Net.xml
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.AssemblyReference.cache
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.SuggestedBindingRedirects.cache
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.exe.config
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.Form1.resources
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.Properties.Resources.resources
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.GenerateResource.cache
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.CoreCompileInputs.cache
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.Up2Date
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.exe
+D:\DEV\HIKRobot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.pdb
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\bin\x64\Debug\AppCamera.exe.config
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\bin\x64\Debug\AppCamera.exe
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\bin\x64\Debug\AppCamera.pdb
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\bin\x64\Debug\MvCameraControl.Net.dll
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\bin\x64\Debug\MvCameraControl.Net.xml
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.AssemblyReference.cache
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.Form1.resources
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.Properties.Resources.resources
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.GenerateResource.cache
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.CoreCompileInputs.cache
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.Up2Date
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.exe
+E:\TELECOM\Cours\HIK Robot\AppCamera\AppCamera\obj\x64\Debug\AppCamera.pdb
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.AssemblyReference.cache
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.SuggestedBindingRedirects.cache
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.Form1.resources
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.Properties.Resources.resources
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.GenerateResource.cache
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.CoreCompileInputs.cache
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.exe
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.pdb
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\bin\x64\Debug\AppCamera.exe.config
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\bin\x64\Debug\AppCamera.exe
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\bin\x64\Debug\AppCamera.pdb
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\bin\x64\Debug\MvCameraControl.Net.xml
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\obj\x64\Debug\AppCamera.csproj.CopyComplete
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\bin\x64\Debug\EasyModbus.dll
+C:\Users\Dalil\Downloads\AppCamera\AppCamera\AppCamera\bin\x64\Debug\EasyModbus.xml
