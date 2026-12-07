@@ -355,10 +355,12 @@ namespace AppCamera
 
         // imwarp(B, projective2d(inv(H)')) : échantillonnage inverse x_in = H'*(u,v,1)
         private static void Rectifier(bool[] binaire, bool[] plein, double[,] H,
-                                      int w, int h, out bool[] rectifie, out bool[] rectifiePlein)
+                                      int w, int h, out bool[] rectifieOut, out bool[] rectifiePleinOut)
         {
-            rectifie = new bool[w * h];
-            rectifiePlein = new bool[w * h];
+            // Locaux obligatoires : un paramètre out ne peut pas être capturé
+            // dans la lambda du Parallel.For (CS1628).
+            var rectifie = new bool[w * h];
+            var rectifiePlein = new bool[w * h];
             double[,] TinvMat = Transpose(H);   // = H'
 
             Parallel.For(0, h, v =>
@@ -378,6 +380,8 @@ namespace AppCamera
                     }
                 }
             });
+            rectifieOut = rectifie;
+            rectifiePleinOut = rectifiePlein;
         }
 
         // COG du carré (px) → plan du carré via inv(H) → repère caméra via la
@@ -765,10 +769,12 @@ namespace AppCamera
             return m[yy * ww + xx];
         }
 
-        private static void GradientSobel(double[] lis, int w, int h, out double[] mag, out double[] dir)
+        private static void GradientSobel(double[] lis, int w, int h, out double[] magOut, out double[] dirOut)
         {
-            mag = new double[w * h];
-            dir = new double[w * h];
+            // Locaux obligatoires : un paramètre out ne peut pas être capturé
+            // dans la lambda du Parallel.For (CS1628).
+            var mag = new double[w * h];
+            var dir = new double[w * h];
             Parallel.For(1, h - 1, y =>
             {
                 for (int x = 1; x < w - 1; x++)
@@ -782,6 +788,8 @@ namespace AppCamera
                     dir[y * w + x] = Math.Atan2(gy, gx);
                 }
             });
+            magOut = mag;
+            dirOut = dir;
         }
 
         private static double[] SuppressionNonMaxima(double[] mag, double[] dir, int w, int h)
